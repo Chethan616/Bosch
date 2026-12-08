@@ -20,7 +20,7 @@ from sklearn.metrics import mean_absolute_error, average_precision_score
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from logpulse.bgl import parse_bgl, window_table, make_targets
+from logpulse.bgl import parse_bgl, window_table, make_targets, LineScorer
 from logpulse.metrics import best_threshold, report
 
 torch.manual_seed(0); np.random.seed(0); torch.set_num_threads(4)
@@ -72,7 +72,10 @@ def main():
     tmin, tmax = d["ts"].min(), d["ts"].max()
     t_tr = tmin + (tmax - tmin) * .6
     t_va = tmin + (tmax - tmin) * .8
-    F, alerts, top = window_table(d, train_end=t_tr)
+    scorer = LineScorer().fit(d[d["ts"] < t_tr])        # words of each line -> alert-likeness (train period only)
+    s = scorer.score(d)
+    log(f"line scorer fitted ({time.time() - t0:.0f}s)")
+    F, alerts, top = window_table(d, train_end=t_tr, line_scores=s)
     y, calm, ttf = make_targets(alerts, H_WIN)
     times = F.index
     n = len(F)
@@ -89,12 +92,20 @@ def main():
     trd, vad, ted = (np.where(m)[0] for m in (times < t_tr, (times >= t_tr) & (times < t_va), times >= t_va))
     det = lgb.LGBMClassifier(n_estimators=1000, learning_rate=.05, num_leaves=31, verbose=-1, random_state=0)
     det.fit(X[trd], yd[trd], eval_set=[(X[vad], yd[vad])], callbacks=[lgb.early_stopping(100, verbose=False)])
-    pv, pt = det.predict_proba(X[vad])[:, 1], det.predict_proba(X[ted])[:, 1]
-    thr_d = best_threshold(yd[vad], pv)
-    det_res = dict(val=report(yd[vad], pv, thr_d), test=report(yd[ted], pt, thr_d))
+    smax = F["smax"].values
+    cand = {"lightgbm": det.predict_proba(X)[:, 1], "max_line_score": smax}
+    det_cands = {}
+    for k, pa in cand.items():
+        th = best_threshold(yd[vad], pa[vad])
+        det_cands[k] = dict(val=report(yd[vad], pa[vad], th), test=report(yd[ted], pa[ted], th))
+        log(f"detection {k}: val F1 {det_cands[k]['val']['f1']} test {det_cands[k]['test']}")
+    det_kind = max(det_cands, key=lambda k: (det_cands[k]["val"]["f1"], det_cands[k]["val"]["pr_auc"]))
+    P_det = cand[det_kind]; thr_d = det_cands[det_kind]["val"]["threshold"]
+    det_res = dict(model=det_kind, val=det_cands[det_kind]["val"], test=det_cands[det_kind]["test"],
+                   candidates={k: v["test"] for k, v in det_cands.items()})
     act = F["volume"].values[ted] > 0
-    det_res["test_active_windows"] = report(yd[ted][act], pt[act], thr_d)
-    log(f"detection: {det_res['test']}")
+    det_res["test_active_windows"] = report(yd[ted][act], P_det[ted][act], thr_d)
+    log(f"detection selected {det_kind}: {det_res['test']}")
 
     res, models, P_all = {}, {}, {}
 
@@ -188,7 +199,7 @@ def main():
     mdl, thr = models[best_name]
     torch.save(models["gru"][0].state_dict(), ROOT / "models/bgl_gru.pt")
     joblib.dump(dict(model=mdl if best_name not in ("gru", "ensemble") else None, kind=best_name, threshold=thr, columns=cols,
-                     top_templates=top, scaler=sc, ttf=reg, detector=det, detector_threshold=thr_d, lgbm=lg, lgbm_threshold=thr, selected_threshold=thr),
+                     top_templates=top, scaler=sc, ttf=reg, detector=det, detector_kind=det_kind, detector_threshold=thr_d, line_scorer=scorer, lgbm=lg, lgbm_threshold=thr, selected_threshold=thr),
                 ROOT / "models/bgl.joblib")
     # cache a demo slice of the test period for the dashboard
     # Platt calibration on validation so the dashboard shows a probability, not a raw score
@@ -200,7 +211,7 @@ def main():
     meta = joblib.load(ROOT / "models/bgl.joblib"); meta["calibrated_threshold"] = thr_cal
     joblib.dump(meta, ROOT / "models/bgl.joblib")
     pd.DataFrame({"ts": times, "risk": pt_best, "alerts": alerts.values, "ttf_pred": np.clip(reg.predict(X), 0, 120),
-                  "volume": F["volume"].values, "fatal": F["lvl_FATAL"].values}).iloc[te[0]:].to_parquet(
+                  "volume": F["volume"].values, "fatal": F["lvl_FATAL"].values, "detect": P_det, "detect_thr": thr_d}).iloc[te[0]:].to_parquet(
         ROOT / "outputs/bgl_test_timeline.parquet")
     log(f"selected {best_name}; done in {time.time() - t0:.0f}s")
 

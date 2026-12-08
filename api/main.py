@@ -95,7 +95,8 @@ def timeline(name: str):
     if name == "bgl":
         tl, meta = bgl()
         return clean(dict(t=tl.ts.astype(str).tolist(), risk=tl.risk.round(3).tolist(), alerts=tl.alerts.astype(int).tolist(),
-                          volume=tl.volume.astype(int).tolist(), threshold=meta.get("calibrated_threshold", 0.5)))
+                          volume=tl.volume.astype(int).tolist(), threshold=meta.get("calibrated_threshold", 0.5),
+                          **({"services": {"alert detector": tl.detect.round(3).tolist()}} if "detect" in tl else {})))
     return clean(scenario(name).timeline())
 
 
@@ -132,7 +133,8 @@ def bgl_snapshot(t):
     services = [dict(service=c, anomaly_score=round(min(n / 50, 1), 3), is_anomaly=n >= 5, z_max=None, top_metric="fatal/error lines",
                      symptom="errors", error_rate=None, lat_p95=None, error_rate_x=None, lat_p95_x=None, volume=int(n))
                 for c, n in comp.head(6).items()]
-    return dict(scenario="bgl", t=str(r.ts), anomaly_score=round(min(len(bad) / 100, 1), 3), active_anomalies=sum(s["is_anomaly"] for s in services),
+    anomaly = float(r.detect) if "detect" in tl else min(len(bad) / 100, 1)  # detector: alert in this window
+    return dict(scenario="bgl", t=str(r.ts), anomaly_score=round(anomaly, 3), alert_detected=bool("detect" in tl and r.detect >= r.detect_thr), active_anomalies=sum(s["is_anomaly"] for s in services),
                 services=services, correlation=dict(root_cause=root, confidence=0.5 if root else 0, ranking=ranking, edges=[], services=[]),
                 prediction=dict(risk=round(p, 3), risk_level=level, time_to_failure_min=round(float(r.ttf_pred), 0) if level != "LOW" else None,
                                 horizon_min=30, top_features=feats, counterfactuals=[]),

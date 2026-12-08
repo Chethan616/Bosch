@@ -20,7 +20,7 @@ def _robust_z(s: pd.Series, floor):
 class DetectorAgent:
     """Statistical detector (threshold/robust-z) + unsupervised ML detector (Isolation Forest)."""
 
-    def __init__(self, z_thr=4.0, confirm=(2, 3)):
+    def __init__(self, z_thr=5.0, confirm=(3, 4)):  # chosen on validation incidents
         self.z_thr, self.confirm = z_thr, confirm
 
     def run(self, feats: pd.DataFrame) -> pd.DataFrame:

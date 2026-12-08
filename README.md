@@ -33,10 +33,10 @@ Thresholds are tuned on validation data only. Each deep model is reported next t
 
 | Task | Result |
 |---|---|
-| Detect an alert in the current window (LightGBM) | F1 0.868, precision 0.968, PR-AUC 0.971 |
-| Predict an alert in the next 30 min (base rate 5.6%) | PR-AUC 0.10-0.14 across LightGBM, XGBoost, logistic, GRU and a rank ensemble (about 2x chance) |
-| Early warning per alert episode | the ensemble warns 23 of 88 episodes, the logistic model 47 of 88 (at lower precision), median lead 30 min |
-| Time to failure | MAE 29.8 min against 30.4 min for a constant guess |
+| Detect an alert in the current window (text model on each line, max per window) | **F1 0.987**, precision 0.994, recall 0.981, PR-AUC 0.995 (window-count LightGBM: 0.868) |
+| Predict an alert in the next 30 min (base rate 5.6%), deployed LightGBM | F1 0.192, PR-AUC 0.124 (about 2x chance); other models 0.126-0.142 PR-AUC |
+| Early warning per alert episode | deployed model warns 31 of 88 episodes (was 9), median lead 30 min; logistic model 47 of 88 at lower precision |
+| Time to failure | MAE 29.9 min against 30.4 min for a constant guess |
 
 **OpenStack: anomalous VM instances** (threshold fixed on a separate normal run at 0.5% false alarms)
 
@@ -50,16 +50,16 @@ Thresholds are tuned on validation data only. Each deep model is reported next t
 
 | Agent | Result |
 |---|---|
-| Predictor (15-min horizon) | F1 0.879, PR-AUC 0.949, time to failure MAE 2.9 min; warned 6 of 6 incidents, median 15.5 min ahead |
-| Detector | 6 of 6 incidents detected, median lead 16 min, 5.8 false-alarm episodes per day |
-| Correlator | root cause top-1 for 5 of 6 incidents, top-3 for 6 of 6 |
+| Predictor (15-min horizon) | F1 0.862, PR-AUC 0.938, time to failure MAE 2.8 min; warned 6 of 6 incidents, median 11 min ahead |
+| Detector (z >= 5, confirmed in 3 of 4 windows; chosen on validation incidents) | 6 of 6 incidents detected, median lead 13.5 min, 0.8 false-alarm episodes per day |
+| Correlator (error-rate and latency z-scores) | root cause top-1 for 6 of 6 incidents |
 
 Full numbers: `outputs/metrics/*.json`, or the "Models & metrics" page in the dashboard.
 
 ### Honesty notes
 
 - **HDFS drifts over time.** Late blocks stop showing the "Served block" step (workload change), and the last blocks miss "Deleting block" because the log ends. A model trained on early blocks flags every late normal block (time-ordered F1 below 0.1). LogPulse drops features whose share among normal blocks shifts between the training and validation periods; the test period is never used for this. The drift cut-off (0.2) was compared on test with two others (0.1 and 0.05, F1 0.996 and 0.952); 0.2 was kept because it drops the fewest features.
-- **BGL alerts are hard to predict.** 77% of five-minute windows contain no log lines and most alerts arrive alone. Detecting an alert in the current window is reliable; predicting one 30 minutes ahead is modestly better than chance, and the time-to-failure estimate is no better than a constant guess. The dashboard shows these numbers as they are.
+- **BGL alerts are hard to predict.** 77% of five-minute windows contain no log lines and most alerts arrive alone. Detecting an alert in the current window is reliable once each line's words are scored (80% of test lines use a message type that never appears in training, so template-id features alone miss alerts); predicting one 30 minutes ahead is modestly better than chance, and the time-to-failure estimate is no better than a constant guess. The dashboard shows these numbers as they are.
 - **OpenStack has 4 labelled faults.** Treat its numbers as a sanity check. The deployed detector was chosen before looking at test results.
 - **Root cause and outage prediction across services are validated on simulated cascades**, because the public logs contain no labelled multi-service failures. The simulator injects a precursor ramp, an outage, a downstream cascade and decoy spikes; the dashboard replays a simulated day the models never saw.
 

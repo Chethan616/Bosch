@@ -137,9 +137,10 @@ export default function Monitor() {
         <div className={`grid ${services.length > 0 && tl.risk ? "g2" : ""} section`}>
           {services.length > 0 && (
             <div className="card">
-              <h2>Anomaly score by service</h2>
-              <div className="legend">{services.map((s, i) => <span key={s}><span className="sw" style={{ background: COLORS[i % 4] }} />{s}</span>)}
-                {bands.length > 0 && <span><span className="sw" style={{ background: "rgba(226,0,21,.15)", borderRadius: 0 }} />outage</span>}</div>
+              <h2>{sid === "bgl" ? "Alert detector (this window)" : "Anomaly score by service"}</h2>
+              <div className="legend">{sid === "bgl" ? <span className="muted">Probability that the window holds an alert (text model on each line)</span>
+                : services.map((s, i) => <span key={s}><span className="sw" style={{ background: COLORS[i % 4] }} />{s}</span>)}
+                {bands.length > 0 && <span><span className="sw" style={{ background: "rgba(226,0,21,.15)", borderRadius: 0 }} />{sid === "bgl" ? "actual alert" : "outage"}</span>}</div>
               <LineChart t={tl.t} yMax={1} cursor={idx} onPick={setIdx} bands={bands}
                 series={services.map((s, i) => ({ name: s, color: HEX[i % 4], values: tl.services![s] }))} />
             </div>

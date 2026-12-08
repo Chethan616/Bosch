@@ -111,12 +111,16 @@ def run_split(kind, seqs, y, X, log):
 
     t = time.time()
     P = pad(seqs, MAXLEN)
-    model = BiLSTMAttn(vocab=30)
+    # hybrid: the BiLSTM also sees the (drift-filtered) event counts of the block
+    n_uni = int((keep < 30).sum())
+    E = np.log1p(X[:, :n_uni].toarray()).astype(np.float32)
+    model = BiLSTMAttn(vocab=30, extra=n_uni)
     # negative downsampling for the deep model only: all anomalies + 150k normal blocks
     rng = np.random.default_rng(0)
     tr_dl = np.concatenate([tr[y[tr] == 1], rng.permutation(tr[y[tr] == 0])[:150000]])
-    model = train_classifier(model, P[tr_dl], y[tr_dl], P[va], y[va], epochs=2 if QUICK else 3, bs=1024, log=log)
-    pv, _ = predict_batches(model, P[va]); pt, _ = predict_batches(model, P[te])
+    model = train_classifier(model, P[tr_dl], y[tr_dl], P[va], y[va], epochs=2 if QUICK else 3, bs=1024,
+                             extra=E[tr_dl], extra_v=E[va], log=log)
+    pv, _ = predict_batches(model, P[va], E[va]); pt, _ = predict_batches(model, P[te], E[te])
     thr = best_threshold(y[va], pv)
     res["bilstm_attention"] = dict(val=report(y[va], pv, thr), test=report(y[te], pt, thr), secs=round(time.time() - t, 1))
     scores["bilstm_attention"] = (model, thr); log(f"[{kind}] bilstm {res['bilstm_attention']['test']}")

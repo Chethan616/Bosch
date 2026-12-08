@@ -6,7 +6,7 @@ type R = { precision: number; recall: number; f1: number; pr_auc: number; roc_au
 type Any = any; // eslint-disable-line
 
 const NAMES: Record<string, string> = {
-  lightgbm: "LightGBM", xgboost: "XGBoost", bilstm_attention: "BiLSTM + attention", deeplog: "DeepLog (unsupervised)",
+  lightgbm: "LightGBM", xgboost: "XGBoost", bilstm_attention: "BiLSTM + attention + event counts", deeplog: "DeepLog (unsupervised)",
   logistic: "Logistic regression (baseline)", gru: "GRU (multi-task)", robust_z: "Robust z-score on timings",
   isolation_forest: "Isolation Forest", autoencoder: "Autoencoder",
 };
@@ -87,7 +87,7 @@ export default function Models() {
           <h2>BGL: alert detection and 30-minute prediction</h2>
           <p className="muted" style={{ marginTop: -6 }}>{b.windows.toLocaleString()} five-minute windows over 214 days. Train / validation / test split by time ({b.split.train_end.slice(0, 10)} / {b.split.val_end.slice(0, 10)}). The alert label is only a target, never an input.</p>
           <div className="grid g4" style={{ marginBottom: 16 }}>
-            <div className="card kpi"><div className="label">Detection F1 (this window)</div><div className="value">{b.detection.test.f1.toFixed(3)}</div><div className="note">PR-AUC {b.detection.test.pr_auc.toFixed(3)}, precision {b.detection.test.precision.toFixed(2)}</div></div>
+            <div className="card kpi"><div className="label">Detection F1 (this window)</div><div className="value">{b.detection.test.f1.toFixed(3)}</div><div className="note">PR-AUC {b.detection.test.pr_auc.toFixed(3)}, precision {b.detection.test.precision.toFixed(2)}, recall {b.detection.test.recall.toFixed(2)}</div></div>
             <div className="card kpi"><div className="label">Prediction PR-AUC (30 min)</div><div className="value">{b.models[b.selected].test.pr_auc.toFixed(3)}</div><div className="note">Base rate {(100 * b.models[b.selected].test.positives / b.models[b.selected].test.n).toFixed(1)}% - {(b.models[b.selected].test.pr_auc / (b.models[b.selected].test.positives / b.models[b.selected].test.n)).toFixed(1)}x better than chance</div></div>
             <div className="card kpi"><div className="label">Alert episodes warned</div><div className="value">{b.models[b.selected].lead.warned}/{b.models[b.selected].lead.episodes}</div><div className="note">Alarm in the 30 min before onset, median lead {b.models[b.selected].lead.median_lead_min} min</div></div>
             <div className="card kpi"><div className="label">Time-to-failure MAE</div><div className="value">{b.time_to_failure.mae_min} min</div><div className="note">vs {b.time_to_failure.baseline_mae_min} min for a constant guess (alert within 2 h)</div></div>
@@ -96,7 +96,7 @@ export default function Models() {
             <div className="card"><h3>Prediction models (alert in the next 30 minutes)</h3>
               <ModelTable rows={bRows} selected={b.selected} extra={k => `warned ${b.models[k].lead.warned}/${b.models[k].lead.episodes} episodes`} /></div>
             <div className="card"><h3>PR-AUC by model</h3><Bars rows={bRows} metric="pr_auc" selected={b.selected} />
-              <div className="note-box small" style={{ marginTop: 12 }}>BGL alerts are sparse and mostly isolated: 77% of windows contain no log lines, and even &quot;an alert now means another soon&quot; scores F1 0.13. Detecting alerts is reliable; predicting them 30 minutes ahead is hard, and these numbers say so.</div></div>
+              <div className="note-box small" style={{ marginTop: 12 }}>Detection reads the words of every line (a text model trained on the first 60% of the log), so it still works on message types that first appear after training: 80% of test lines use a message type never seen in training.{b.detection.candidates && <> Window-count model without the text scores: F1 {b.detection.candidates.lightgbm.f1.toFixed(3)}; selected on validation: {b.detection.model === "max_line_score" ? "text model" : "LightGBM"}.</>} Prediction is hard: fewer than 7% of alert bursts have any warning-level line in the 30 minutes before, and 77% of windows contain no log lines. These numbers say so.</div></div>
           </div>
         </section>
       )}

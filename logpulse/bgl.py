@@ -4,6 +4,65 @@ import numpy as np
 import pandas as pd
 from .templating import template_of
 
+HI, MID = 0.2, 0.02  # line-score levels: "alert-like" and "suspicious" (fixed, not tuned on test)
+
+
+class LineScorer:
+    """Alert-likeness of a single log line from its words (level, component, masked message).
+    Words generalise to message types that first appear after training, which template ids do not.
+    Fitted on the training period only; the per-line label is the training target, never an input."""
+
+    def __init__(self, C=10.0):
+        from sklearn.feature_extraction.text import HashingVectorizer
+        self.hv = HashingVectorizer(n_features=2 ** 18, ngram_range=(1, 2), token_pattern=r"[A-Za-z_]{2,}",
+                                    alternate_sign=False, norm="l2")
+        self.C, self.clf = C, None
+
+    @staticmethod
+    def docs(d):
+        return d["level"] + " " + d["component"] + " " + d["template"].str.replace(r"<[A-Z*]+>", " ", regex=True)
+
+    def fit(self, d):
+        from scipy.sparse import vstack
+        from sklearn.linear_model import LogisticRegression
+        u = d.assign(doc=self.docs(d)).groupby("doc")["alert"].agg(["sum", "count"])
+        X = self.hv.transform(u.index)
+        w = np.r_[u["sum"].values, (u["count"] - u["sum"]).values].astype(float)
+        y = np.r_[np.ones(len(u)), np.zeros(len(u))]
+        m = w > 0
+        self.clf = LogisticRegression(C=self.C, max_iter=3000).fit(vstack([X, X])[m], y[m], sample_weight=np.log1p(w[m]))
+        return self
+
+    def score(self, d):
+        doc = self.docs(d)
+        u = doc.unique()
+        return doc.map(pd.Series(self.clf.predict_proba(self.hv.transform(u))[:, 1], index=u)).values.astype(np.float32)
+
+
+def score_features(d, s, idx, freq="5min"):
+    """Window features from line scores: the strongest line now, how many alert-like lines and
+    nodes, their recent history, and how long since the last alert-like line."""
+    w = d["ts"].dt.floor(freq)
+    hi, mid = s > HI, s > MID
+    G = pd.DataFrame(index=idx)
+    G["smax"] = pd.Series(s).groupby(w.values).max().reindex(idx, fill_value=0)
+    G["n_hi"] = w[hi].value_counts().reindex(idx, fill_value=0)
+    G["n_mid"] = w[mid].value_counts().reindex(idx, fill_value=0)
+    G["nodes_hi"] = d.loc[hi, "node"].groupby(w[hi]).nunique().reindex(idx, fill_value=0)
+    roll = {}
+    for c in ["smax", "n_hi", "n_mid", "nodes_hi"]:
+        for k, n in [("r30m", 6), ("r2h", 24), ("r12h", 144), ("r24h", 288)]:
+            r = G[c].rolling(n, min_periods=1)
+            roll[f"{c}_{k}"] = r.max() if c == "smax" else r.sum()
+    G = pd.concat([G, pd.DataFrame(roll)], axis=1)
+    G["since_hi_min"] = _minutes_since(G["n_hi"] > 0, 5)
+    G["since_mid_min"] = _minutes_since(G["n_mid"] > 0, 5)
+    on = ((G["n_hi"] > 0) & (G["n_hi"].shift(1).rolling(12, min_periods=1).sum() == 0)).astype(float)
+    G["onsets_24h"] = on.rolling(288, min_periods=1).sum()
+    G["onsets_7d"] = on.rolling(2016, min_periods=1).sum()
+    G["dow"] = idx.dayofweek
+    return G.astype(np.float32)
+
 LEVELS = ["INFO", "WARNING", "SEVERE", "ERROR", "FATAL", "FAILURE"]
 
 
@@ -32,8 +91,9 @@ def parse_bgl(path, cache=None):
     return d
 
 
-def window_table(d, freq="5min", top_templates=None, n_top=60, train_end=None):
-    """Per-window features (inputs never include the alert label)."""
+def window_table(d, freq="5min", top_templates=None, n_top=60, train_end=None, line_scores=None):
+    """Per-window features (inputs never include the alert label). With line_scores (from a
+    LineScorer fitted on the training period) the line-score features are appended."""
     w = d["ts"].dt.floor(freq)
     if top_templates is None:
         src = d if train_end is None else d[d["ts"] < train_end]
@@ -67,6 +127,9 @@ def window_table(d, freq="5min", top_templates=None, n_top=60, train_end=None):
     F["since_fatal_min"] = _minutes_since(F["lvl_FATAL"] > 0, 5)
     F["since_any_min"] = _minutes_since(F["volume"] > 0, 5)
     F["hour"] = F.index.hour
+    F = F.copy()
+    if line_scores is not None:
+        F = pd.concat([F, score_features(d, line_scores, idx, freq)], axis=1)
     alerts = d.loc[d["alert"], "ts"].dt.floor(freq).value_counts().reindex(idx, fill_value=0)
     return F.astype(np.float32), alerts, top_templates
 

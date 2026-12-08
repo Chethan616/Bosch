@@ -7,9 +7,12 @@ MAX_LAG, LOOKBACK, MIN_CORR = 8, 45, 0.5
 
 
 class CorrelatorAgent:
+    def __init__(self, signals=("z_error_rate", "z_lat_p95")):  # chosen on validation incidents
+        self.signals = list(signals)
+
     def run(self, det: pd.DataFrame, t) -> dict:
         t = pd.Timestamp(t)
-        z = det["z_error_rate"].unstack("service").loc[t - pd.Timedelta(minutes=LOOKBACK):t]
+        z = det[self.signals].clip(lower=0).max(axis=1).unstack("service").loc[t - pd.Timedelta(minutes=LOOKBACK):t]
         z = z.clip(lower=0).rolling(3, min_periods=1).mean()
         svcs = list(z.columns)
         G = nx.DiGraph(); G.add_nodes_from(svcs)

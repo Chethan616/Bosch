@@ -124,7 +124,8 @@ def bgl_events():
 
 def _bgl_name(f, tmpl):
     import re
-    suf = {"_r30m": " (last 30 min)", "_r2h": " (last 2 h)", "_r12h": " (last 12 h)", "_d1h": " (change vs previous hour)"}
+    suf = {"_r30m": " (last 30 min)", "_r2h": " (last 2 h)", "_r12h": " (last 12 h)", "_r24h": " (last 24 h)",
+           "_d1h": " (change vs previous hour)"}
     tail = ""
     for k, v in suf.items():
         if f.endswith(k):
@@ -133,7 +134,11 @@ def _bgl_name(f, tmpl):
         return f'lines like "{tmpl.get(int(f[4:]), "?")[:60]}"' + tail
     base = {"volume": "log volume", "nodes": "distinct nodes logging", "templates": "distinct message types",
             "tpl_other": "uncommon message types", "since_fatal_min": "minutes since last FATAL line",
-            "since_any_min": "minutes since last log line", "hour": "hour of day"}
+            "since_any_min": "minutes since last log line", "hour": "hour of day", "dow": "day of week",
+            "smax": "most alert-like line (text model)", "n_hi": "alert-like lines", "n_mid": "suspicious lines",
+            "nodes_hi": "nodes with alert-like lines", "since_hi_min": "minutes since last alert-like line",
+            "since_mid_min": "minutes since last suspicious line", "onsets_24h": "alert bursts in the last 24 h",
+            "onsets_7d": "alert bursts in the last 7 days"}
     if f in base:
         return base[f] + tail
     if f.startswith("lvl_"):
@@ -148,7 +153,7 @@ def bgl_explanations(m):
     from logpulse.bgl import window_table
     meta = joblib.load(ROOT / "models/bgl.joblib")
     d = pd.read_parquet(ROOT / "data/processed/bgl_events.parquet")
-    F, _, _ = window_table(d, top_templates=meta["top_templates"])
+    F, _, _ = window_table(d, top_templates=meta["top_templates"], line_scores=meta["line_scorer"].score(d))
     F = F[meta["columns"]]
     tmpl = d.drop_duplicates("template_id").set_index("template_id")["template"].to_dict()
     test = F[F.index >= pd.Timestamp(m["split"]["val_end"])]

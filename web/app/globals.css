@@ -75,3 +75,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .bar-fill { position: absolute; left: 0; top: 0; bottom: 0; }
 .section { margin-top: 16px; }
 .err { color: var(--red); }
+
+/* LangGraph flow (Architecture page) */
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+.flow-step { display: flex; align-items: center; }
+.flow-node { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line, #E0E2E5); padding: 8px 12px; min-width: 110px; background: #fff; }
+.flow-term { min-width: 0; background: #EFF1F2; }
+.flow-arrow { padding: 0 8px; color: #71767C; }

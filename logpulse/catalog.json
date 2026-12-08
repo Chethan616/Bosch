@@ -1,0 +1,14 @@
+{
+  "_note": "Service catalog used to enrich events with context. depends_on = services this one calls.",
+  "nova-api":       {"environment": "prod-eu-1", "version": "27.1.0", "tier": "frontend", "team": "Compute API", "depends_on": ["nova-scheduler", "nova-compute", "nova-conductor"]},
+  "nova-scheduler": {"environment": "prod-eu-1", "version": "27.1.0", "tier": "control", "team": "Compute core", "depends_on": ["nova-conductor", "placement"]},
+  "nova-compute":   {"environment": "prod-eu-1", "version": "27.0.3", "tier": "worker", "team": "Compute core", "depends_on": ["nova-conductor", "libvirt"]},
+  "nova-conductor": {"environment": "prod-eu-1", "version": "27.1.0", "tier": "control", "team": "Compute core", "depends_on": ["database", "rabbitmq"]},
+  "KERNEL":         {"environment": "BlueGene/L", "version": "RAS log", "tier": "compute node", "team": "System administration", "depends_on": ["HARDWARE"]},
+  "APP":            {"environment": "BlueGene/L", "version": "RAS log", "tier": "user job", "team": "Job support", "depends_on": ["KERNEL", "MMCS"]},
+  "MMCS":           {"environment": "BlueGene/L", "version": "RAS log", "tier": "control system", "team": "System administration", "depends_on": ["HARDWARE"]},
+  "HARDWARE":       {"environment": "BlueGene/L", "version": "RAS log", "tier": "hardware", "team": "Facilities", "depends_on": []},
+  "DISCOVERY":      {"environment": "BlueGene/L", "version": "RAS log", "tier": "control system", "team": "System administration", "depends_on": ["HARDWARE"]},
+  "LINKCARD":       {"environment": "BlueGene/L", "version": "RAS log", "tier": "network", "team": "Facilities", "depends_on": ["HARDWARE"]},
+  "MONITOR":        {"environment": "BlueGene/L", "version": "RAS log", "tier": "monitoring", "team": "System administration", "depends_on": ["HARDWARE"]}
+}

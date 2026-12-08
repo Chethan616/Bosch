@@ -20,7 +20,8 @@ def predictor_features(det: pd.DataFrame) -> pd.DataFrame:
     out.append((er.rolling(5, min_periods=1).mean() - er.shift(10).rolling(5, min_periods=1).mean()).fillna(0).add_suffix("__slope10"))
     X = pd.concat(out, axis=1)
     X["max_z"] = det["z_max"].unstack("service").max(axis=1)
-    X["n_services_anom"] = det["is_anomaly"].unstack("service").sum(axis=1)
+    # services with z >= 4 now (independent of the detector's alarm confirmation; chosen on validation)
+    X["n_services_anom"] = (det["z_max"] >= 4).unstack("service").sum(axis=1)
     return X.astype(np.float32)
 
 

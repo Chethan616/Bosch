@@ -7,3 +7,5 @@ python3 train/train_openstack.py
 python3 train/train_hdfs.py
 python3 train/train_bgl.py
 python3 train/build_demo.py
+python3 train/eval_advisor.py             # add --claude to also score the Claude Advisor (needs an API key)
+python3 scripts/make_notebooks.py         # re-execute notebooks/ with fresh results

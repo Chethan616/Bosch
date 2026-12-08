@@ -1,0 +1,22 @@
+loaded 575061 blocks, 16838 anomalies, features (575061, 254) in 9s
+[random] drift filter dropped events [] and 1 other features
+/usr/local/lib/python3.13/site-packages/lightgbm/sklearn.py:1106: LGBMDeprecationWarning: The argument 'eval_set' is deprecated, use 'eval_X' and 'eval_y' instead.
+  eval_set = _validate_eval_set_Xy(eval_set=eval_set, eval_X=eval_X, eval_y=eval_y)
+[random] lightgbm {'precision': 0.9953, 'recall': 0.9979, 'f1': 0.9966, 'pr_auc': 0.9999, 'roc_auc': 1.0, 'threshold': 0.633, 'tp': 3361, 'fp': 16, 'fn': 7, 'tn': 111629, 'n': 115013, 'positives': 3368}
+[random] xgboost {'precision': 0.9958, 'recall': 0.9955, 'f1': 0.9957, 'pr_auc': 0.9998, 'roc_auc': 1.0, 'threshold': 0.7175, 'tp': 3353, 'fp': 14, 'fn': 15, 'tn': 111631, 'n': 115013, 'positives': 3368}
+  epoch 1: val PR-AUC 0.9919
+  epoch 2: val PR-AUC 0.9929
+  epoch 3: val PR-AUC 0.9959
+[random] bilstm {'precision': 0.9852, 'recall': 0.9899, 'f1': 0.9876, 'pr_auc': 0.9993, 'roc_auc': 1.0, 'threshold': 0.997, 'tp': 3334, 'fp': 50, 'fn': 34, 'tn': 111595, 'n': 115013, 'positives': 3368}
+[random] deeplog {'precision': 0.8697, 'recall': 0.7865, 'f1': 0.826, 'pr_auc': 0.7738, 'roc_auc': 0.8772, 'threshold': 7.872, 'tp': 2649, 'fp': 397, 'fn': 719, 'tn': 111248, 'n': 115013, 'positives': 3368}
+[chronological] drift filter dropped events ['E3', 'E4'] and 7 other features
+/usr/local/lib/python3.13/site-packages/lightgbm/sklearn.py:1106: LGBMDeprecationWarning: The argument 'eval_set' is deprecated, use 'eval_X' and 'eval_y' instead.
+  eval_set = _validate_eval_set_Xy(eval_set=eval_set, eval_X=eval_X, eval_y=eval_y)
+[chronological] lightgbm {'precision': 1.0, 'recall': 0.9952, 'f1': 0.9976, 'pr_auc': 0.9998, 'roc_auc': 1.0, 'threshold': 0.2585, 'tp': 1671, 'fp': 0, 'fn': 8, 'tn': 113334, 'n': 115013, 'positives': 1679}
+[chronological] xgboost {'precision': 1.0, 'recall': 0.9857, 'f1': 0.9928, 'pr_auc': 0.9993, 'roc_auc': 1.0, 'threshold': 0.9676, 'tp': 1655, 'fp': 0, 'fn': 24, 'tn': 113334, 'n': 115013, 'positives': 1679}
+  epoch 1: val PR-AUC 1.0000
+  epoch 2: val PR-AUC 0.9988
+  epoch 3: val PR-AUC 0.9999
+[chronological] bilstm {'precision': 0.9982, 'recall': 0.9929, 'f1': 0.9955, 'pr_auc': 0.9987, 'roc_auc': 1.0, 'threshold': 0.6661, 'tp': 1667, 'fp': 3, 'fn': 12, 'tn': 113331, 'n': 115013, 'positives': 1679}
+[chronological] deeplog {'precision': 0.6909, 'recall': 0.7242, 'f1': 0.7072, 'pr_auc': 0.5742, 'roc_auc': 0.8668, 'threshold': 9.5904, 'tp': 1216, 'fp': 544, 'fn': 463, 'tn': 112790, 'n': 115013, 'positives': 1679}
+done in 549s; selected lightgbm

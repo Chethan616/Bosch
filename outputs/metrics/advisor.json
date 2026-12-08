@@ -1,0 +1,114 @@
+{
+  "dataset": "Simulated cascades, fresh set (seed 21, 2 days, 10 incidents), never used for training or tuning",
+  "method": "Advisor evaluation: does the Advisor give correct, grounded answers?\n\nData: a fresh simulated set (seed 21, 2 days, 10 incidents) that no model, threshold or setting\nwas tuned on. The whole agent graph runs (Detector -> Correlator -> Predictor -> Recommender ->\nAdvisor). At 5 minutes before each outage the Advisor gets 10 questions (5 kinds x 2 phrasings);\nat quiet times far from any incident it gets 2 questions, to measure false alarms.\n\nScores (automatic, against the simulator's labels and the agents' data):\n  root cause correct   first service named in the answer is the true root (why / root / action)\n  evidence cited       answer cites at least one log line (why / root)\n  citations valid      cited line exists, belongs to an anomalous service, and is from the last 10 min\n  action correct       answer contains a runbook action for the true root service (action)\n  confidence+recovery  answer states a confidence and an expected recovery time (action)\n  risk consistent      risk level in the answer equals the Predictor's level (risk / why / status)\n  warned               answer reports risk MEDIUM or HIGH before the outage (risk)\n  hallucinated names   services named in the answer that do not exist\n  quiet false alarms   at quiet times, the answer claims something is wrong",
+  "modes": {
+    "offline": {
+      "questions": 100,
+      "quiet_questions": 78,
+      "root_cause_correct": 1.0,
+      "cites_evidence": 1.0,
+      "citations": 120,
+      "citation_precision": 1.0,
+      "action_correct": 1.0,
+      "confidence_and_recovery": 1.0,
+      "risk_consistent": 1.0,
+      "warned_before_outage": 1.0,
+      "hallucinated_service_names": 0,
+      "quiet_false_alarm_rate": 0.0,
+      "by_kind": {
+        "why": {
+          "root_correct": 1.0,
+          "cites_evidence": 1.0,
+          "risk_consistent": 1.0
+        },
+        "action": {
+          "root_correct": 1.0,
+          "action_correct": 1.0
+        },
+        "root": {
+          "root_correct": 1.0,
+          "cites_evidence": 1.0
+        },
+        "status": {
+          "risk_consistent": 1.0
+        },
+        "risk": {
+          "risk_consistent": 1.0,
+          "warned": 1.0
+        }
+      },
+      "incidents": 10,
+      "seconds": 11.1,
+      "examples": [
+        {
+          "question": "Why is it failing?",
+          "t": "2017-05-16 03:15:00",
+          "true_root": "nova-compute",
+          "answer": "nova-compute is the most likely root cause (p95 latency 6.0x baseline; it degraded first, confidence 0.95). Downstream impact on nova-api, nova-conductor, nova-scheduler. Risk HIGH (0.98 in the next 15 min), failure expected in about 3 min. Risk pattern: increasing latency. Evidence: line 7662: nova-compute ERROR \"Timeout waiting for libvirt domain; took 5.283s\"; line 7704: nova-compute ERROR \"Timeout waiting for libvirt domain; took 5.073s\". Main risk drivers: nova-compute latency z-score 10-min trend, nova-conductor p95 latency. If nova-api were back to normal, risk would drop to 0.65.",
+          "tools": [
+            "query_anomalies",
+            "predict_risk",
+            "get_graph",
+            "get_evidence"
+          ]
+        },
+        {
+          "question": "What should I do?",
+          "t": "2017-05-16 03:15:00",
+          "true_root": "nova-compute",
+          "answer": "nova-compute is the most likely root cause (p95 latency 6.0x baseline; it degraded first, confidence 0.95). What to do: 1) Check host disk and image cache (Unknown base file warnings); 2) Clear the image cache; 3) Throttle new builds on this host. Confidence 0.94, expected recovery about 20 min. Impact: 1 service(s) depend on nova-compute: nova-api; already degraded: nova-api; also degraded now: nova-conductor, nova-scheduler. Based on line 7662: nova-compute ERROR \"Timeout waiting for libvirt domain; took 5.283s\".",
+          "tools": [
+            "query_anomalies",
+            "predict_risk",
+            "get_graph",
+            "lookup_runbook",
+            "get_evidence"
+          ]
+        },
+        {
+          "question": "Which service is the root cause?",
+          "t": "2017-05-16 03:15:00",
+          "true_root": "nova-compute",
+          "answer": "nova-compute is the most likely root cause (p95 latency 6.0x baseline; it degraded first, confidence 0.95). Affected downstream: nova-api, nova-conductor, nova-scheduler. Evidence: line 7662: nova-compute ERROR \"Timeout waiting for libvirt domain; took 5.283s\"; line 7704: nova-compute ERROR \"Timeout waiting for libvirt domain; took 5.073s\".",
+          "tools": [
+            "query_anomalies",
+            "predict_risk",
+            "get_graph",
+            "get_evidence"
+          ]
+        },
+        {
+          "question": "Is anything abnormal right now?",
+          "t": "2017-05-16 03:15:00",
+          "true_root": "nova-compute",
+          "answer": "4 service(s) outside their baseline: nova-api, nova-compute, nova-conductor, nova-scheduler. Risk HIGH (0.98 in the next 15 min), failure expected in about 3 min. nova-compute is the most likely root cause (p95 latency 6.0x baseline; it degraded first, confidence 0.95).",
+          "tools": [
+            "query_anomalies",
+            "predict_risk",
+            "get_graph"
+          ]
+        },
+        {
+          "question": "What is the risk of an outage?",
+          "t": "2017-05-16 03:15:00",
+          "true_root": "nova-compute",
+          "answer": "Risk HIGH (0.98 in the next 15 min), failure expected in about 3 min. Risk pattern: increasing latency. Main risk drivers: nova-compute latency z-score 10-min trend, nova-conductor p95 latency, nova-conductor latency z-score. If nova-api were back to normal, risk would drop to 0.65.",
+          "tools": [
+            "query_anomalies",
+            "predict_risk"
+          ]
+        },
+        {
+          "question": "Is anything abnormal right now?",
+          "t": "2017-05-16 05:06:00",
+          "answer": "Everything looks normal: no service is outside its baseline. Predicted risk is LOW (0.00)."
+        },
+        {
+          "question": "Why is it failing?",
+          "t": "2017-05-16 05:06:00",
+          "answer": "Everything looks normal: no service is outside its baseline. Predicted risk is LOW (0.00)."
+        }
+      ]
+    }
+  }
+}

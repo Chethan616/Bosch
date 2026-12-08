@@ -107,6 +107,7 @@ export default function Monitor() {
         <button onClick={() => setPlaying(v => !v)}>{playing ? "Pause" : "Replay"}</button>
         <button className="ghost" onClick={() => setIdx(i => Math.min((tl?.t.length ?? 1) - 1, i + 1))} aria-label="Step forward">&rsaquo;</button>
         <span className="mono">{tNow ? fmtTime(tNow) : ""}</span>
+        {snap?.agent_trace && <span className="small muted" title="Agents run by the LangGraph orchestrator for this minute">Agents run: {snap.agent_trace.join(" → ")}</span>}
       </div>
       {tl && <input className="scrubber" type="range" min={0} max={tl.t.length - 1} value={idx} onChange={e => setIdx(+e.target.value)} aria-label="Time" />}
 
@@ -119,7 +120,7 @@ export default function Monitor() {
         <div className="card kpi">
           <div className="label">Failure risk, next {horizon} min</div>
           <div className="value">{p ? <>{(p.risk * 100).toFixed(0)}% <span className={`badge ${p.risk_level}`}>{p.risk_level}</span></> : "n/a"}</div>
-          <div className="note">{p ? "Calibrated probability" : "No labelled failures to train a predictor on"}</div>
+          <div className="note">{p ? (p.patterns && p.patterns.length ? `Pattern: ${p.patterns.join(", ")}` : "Calibrated probability") : "No labelled failures to train a predictor on"}</div>
         </div>
         <div className="card kpi">
           <div className="label">Time to failure</div>
@@ -170,7 +171,7 @@ export default function Monitor() {
             <div className="card">
               <h2>Service health</h2>
               <table>
-                <thead><tr><th>Service</th><th>Status</th><th className="num">Anomaly score</th><th>What moved</th><th className="num">Log lines/min</th></tr></thead>
+                <thead><tr><th>Service</th><th>Status</th><th className="num">Anomaly score</th><th>What moved</th><th className="num">Log lines/min</th><th>Context</th></tr></thead>
                 <tbody>
                   {snap.services.map(s => (
                     <tr key={s.service}>
@@ -181,6 +182,7 @@ export default function Monitor() {
                         s.symptom === "latency" && s.lat_p95_x ? `p95 latency ${s.lat_p95_x}x baseline` :
                         s.error_rate_x ? `error rate ${s.error_rate_x}x baseline` : s.top_metric}</td>
                       <td className="num">{s.volume}</td>
+                      <td className="small muted">{s.context ? <>{s.context.environment} · {s.context.version}{s.context.depends_on.length ? <><br />depends on {s.context.depends_on.join(", ")}</> : null}</> : "-"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -213,6 +215,26 @@ export default function Monitor() {
                 ) : <p className="muted">{!p ? "Explanations come from the evidence lines below." : p.risk_level === "LOW" ? "Risk is low; nothing is pushing it up." : "No feature attribution available for this window."}</p>}
               </div>
             </div>
+            {snap.event_timeline !== undefined && (
+              <div className="card">
+                <h2>Event timeline</h2>
+                <p className="muted small" style={{ marginTop: -6 }}>Correlated events across services in the last {snap.scenario === "bgl" ? "60" : "45"} minutes, oldest first.</p>
+                {snap.event_timeline.length === 0 ? <p className="muted">No correlated incident events right now.</p> : (
+                  <table>
+                    <thead><tr><th>Time</th><th>Service</th><th>Event</th><th>Detail</th></tr></thead>
+                    <tbody>
+                      {snap.event_timeline.map((e, i) => (
+                        <tr key={i}>
+                          <td className="mono small">{e.ts.slice(11, 19)}</td><td>{e.service}</td>
+                          <td>{e.kind === "root cause identified" || e.kind === "risk HIGH" ? <b>{e.kind}</b> : e.kind}</td>
+                          <td className="small muted">{e.detail}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
             <div className="card">
               <h2>Evidence</h2>
               {[...snap.evidence, ...snap.instance_anomalies.slice(-2).flatMap(a => a.evidence)].length === 0 && <p className="muted">No supporting log lines in this window.</p>}
@@ -233,6 +255,7 @@ export default function Monitor() {
                   <p style={{ marginTop: 0 }}>Target <b>{snap.recommendation.service}</b> ({snap.recommendation.symptom})</p>
                   <ol style={{ paddingLeft: 18, margin: "0 0 12px" }}>{snap.recommendation.actions.map(a => <li key={a} style={{ marginBottom: 4 }}>{a}</li>)}</ol>
                   <div className="small muted">Confidence {snap.recommendation.confidence.toFixed(2)} · expected recovery ~{snap.recommendation.expected_recovery_min} min</div>
+                  {snap.recommendation.impact && <p className="small" style={{ margin: "8px 0 0" }}><b>Impact:</b> {snap.recommendation.impact.summary}.</p>}
                 </>
               ) : <p className="muted">No action needed at this time.</p>}
             </div>

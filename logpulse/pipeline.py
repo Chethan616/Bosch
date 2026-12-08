@@ -6,7 +6,8 @@
   Predictor -> risk, time-to-failure, SHAP contributions, counterfactuals
   Advisor -> grounded natural-language answers + runbook actions
 
-A Scenario precomputes everything once; snapshot(t) returns the JSON contract for time t.
+A Scenario runs the Parser and Detector once over the log; snapshot(t) runs the LangGraph agent
+graph (graph.py) for time t and returns the JSON contract.
 """
 import json
 from pathlib import Path
@@ -14,9 +15,9 @@ import numpy as np
 import pandas as pd
 
 from .correlator import CorrelatorAgent
-from .detector import DetectorAgent, evidence_lines
+from .detector import DetectorAgent
 from .features import window_features
-from .predictor import PredictorAgent, predictor_features, risk_level, targets
+from .predictor import PredictorAgent, predictor_features, targets
 
 RUNBOOK = json.loads((Path(__file__).parent / "runbook.json").read_text())
 
@@ -52,47 +53,15 @@ class Scenario:
         return idx[min(max(idx.searchsorted(t, side="right") - 1, 0), len(idx) - 1)]
 
     def snapshot(self, t=None):
-        t = self.nearest(t)
-        d = self.det.xs(t, level="win")
-        services = []
-        for s, r in d.iterrows():
-            symptom = "latency" if r["top_metric"] == "lat_p95" else "errors"
-            services.append(dict(service=s, anomaly_score=round(float(r["anomaly_score"]), 3),
-                                 is_anomaly=bool(r["is_anomaly"]), z_max=round(float(r["z_max"]), 2),
-                                 top_metric=r["top_metric"], symptom=symptom,
-                                 error_rate=round(float(r["error_rate"]), 4), lat_p95=round(float(r["lat_p95"]), 3),
-                                 error_rate_x=round(float(r["error_rate"] / max(r["error_rate_base"], 0.01)), 1) if pd.notna(r["error_rate_base"]) else None,
-                                 lat_p95_x=round(float(r["lat_p95"] / max(r["lat_p95_base"], 1e-3)), 1) if pd.notna(r["lat_p95_base"]) else None,
-                                 volume=int(r["volume"])))
-        anomalous = [s for s in services if s["is_anomaly"]]
-        corr = self.corr.run(self.det, t) if anomalous else dict(root_cause=None, confidence=0, ranking=[], edges=[], services=list(d.index))
-        pred = None
-        if self.predictor is not None:
-            i = self.X.index.get_loc(t)
-            ex = self.predictor.explain(self.X, i)
-            p = float(self.risk.iloc[i])
-            ttf = float(self.ttf.iloc[i]) if p >= 0.3 else None
-            pred = dict(risk=round(p, 3), risk_level=risk_level(p), time_to_failure_min=round(ttf, 1) if ttf else None,
-                        horizon_min=15, top_features=ex["top_features"], counterfactuals=ex["counterfactuals"])
-        root = corr["root_cause"]
-        evidence = []
-        for s in ([root] if root else []) + [a["service"] for a in anomalous if a["service"] != root]:
-            evidence += evidence_lines(self.events, t, s, n=3)
-        evidence = evidence[:8]
-        rec = None
-        if root:
-            sym = next(s["symptom"] for s in services if s["service"] == root)
-            rb = runbook_for(root, sym)
-            conf = corr["confidence"] * (0.5 + 0.5 * (pred["risk"] if pred else 0.5))
-            rec = dict(service=root, symptom=sym, actions=rb["actions"], expected_recovery_min=rb["recovery_min"],
-                       confidence=round(conf, 2))
-        overall = max([s["anomaly_score"] for s in services] + [0])
-        return dict(scenario=self.name, t=str(t), anomaly_score=round(overall, 3),
-                    active_anomalies=len(anomalous), services=services, correlation=corr,
-                    prediction=pred, evidence=evidence, recommendation=rec,
-                    root_cause=root, confidence=corr["confidence"],
-                    instance_anomalies=[a for a in self.instance_anomalies
-                                        if pd.Timestamp(a["t1"]) <= t + pd.Timedelta(minutes=1)][-5:])
+        """Run the agent graph (see graph.py) for time t and return the JSON contract."""
+        from . import graph
+        return graph.to_snapshot(graph.run(self, self.nearest(t)))
+
+    def ask(self, question, t=None):
+        """Run the agent graph with a question: the Advisor node answers from the same state."""
+        from . import graph
+        st = graph.run(self, self.nearest(t), question=question)
+        return st["answer"], graph.to_snapshot(st)
 
     def timeline(self):
         a = self.det["anomaly_score"].unstack("service")

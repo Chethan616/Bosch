@@ -89,3 +89,38 @@ def test_api_endpoints():
     a = c.post("/api/advisor", json={"question": "What should I do?", "scenario": "cascade", "t": bm}).json()
     assert a["answer"]
     assert "synthetic" in c.get("/api/metrics").json()
+
+
+def test_agent_graph_runs_agents_in_order(day):
+    from logpulse.pipeline import Scenario
+    ev, inc, _ = day
+    sc = Scenario("t", "t", ev, inc)
+    r = inc.iloc[0]
+    busy = sc.snapshot(r.outage_start_ts - pd.Timedelta(minutes=5))
+    assert busy["agent_trace"][:2] == ["detector", "correlator"] and busy["agent_trace"][-1] == "recommender"
+    assert busy["root_cause"] == r.root
+    quiet = sc.snapshot(sc.times()[150])
+    if not quiet["active_anomalies"]:
+        assert "correlator" not in quiet["agent_trace"]
+    ans, snap = sc.ask("What should I do?", r.outage_start_ts - pd.Timedelta(minutes=5))
+    assert r.root in ans["answer"] and "recovery" in ans["answer"]
+
+
+def test_advisor_routes_question_intent():
+    from logpulse.advisor import intent_of
+    assert intent_of("What should I do?") == "action"
+    assert intent_of("Which service is the root cause?") == "root"
+    assert intent_of("Is anything abnormal right now?") == "status"
+    assert intent_of("What is the risk of an outage?") == "risk"
+    assert intent_of("Why is it failing?") == "why"
+
+
+def test_enrichment_patterns_and_impact():
+    from logpulse.enrich import context_for, dependents_of, impact, risk_patterns
+    assert context_for("nova-api")["depends_on"] and context_for("unknown") is None
+    assert "nova-api" in dependents_of("nova-conductor") and dependents_of("nova-api") == []
+    pats = risk_patterns([{"feature": "nova-compute__z_lat_p95__slope10", "contribution": 1.2},
+                          {"feature": "nova-api__error_rate", "contribution": 0.4},
+                          {"feature": "volume", "contribution": 0.01}])
+    assert pats == ["increasing latency", "error spike"]
+    assert "nova-api" in impact("nova-compute", ["nova-api"], 20)["degraded_dependents"]

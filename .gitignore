@@ -1,8 +1,11 @@
 data/
 __pycache__/
 *.pyc
-outputs/*.log
 web/node_modules/
 web/.next/
 web/tsconfig.tsbuildinfo
 .env
+web/public/data/
+web/out/
+outputs/api.log
+outputs/web.log

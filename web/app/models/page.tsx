@@ -11,6 +11,7 @@ const NAMES: Record<string, string> = {
   isolation_forest: "Isolation Forest", autoencoder: "Autoencoder",
 };
 const pct = (v?: number | null) => (v == null ? "-" : v.toFixed(3));
+const pc = (v?: number | null) => (v == null ? "-" : `${Math.round(v * 100)}%`);
 
 function Bars({ rows, metric, selected }: { rows: [string, R][]; metric: keyof R; selected?: string }) {
   const max = Math.max(...rows.map(([, r]) => Number(r[metric] ?? 0)), 1e-9);
@@ -53,7 +54,7 @@ export default function Models() {
   useEffect(() => { get<Any>("/metrics").then(setM).catch(e => setErr(String(e))); }, []);
   if (err) return <p className="err">{err}</p>;
   if (!m) return <p className="muted">Loading metrics...</p>;
-  const h = m.hdfs, b = m.bgl, o = m.openstack, s = m.synthetic;
+  const h = m.hdfs, b = m.bgl, o = m.openstack, s = m.synthetic, a = m.advisor?.modes?.offline, ac = m.advisor?.modes?.claude;
   const hRows = (split: string): [string, R][] => Object.entries(h?.splits?.[split] || {}).filter(([k]) => !k.startsWith("_")).map(([k, v]: Any) => [k, v.test]);
   const bRows: [string, R][] = b ? Object.entries(b.models).map(([k, v]: Any) => [k, v.test]) : [];
   return (
@@ -122,6 +123,28 @@ export default function Models() {
             <div className="card kpi"><div className="label">Root cause correct</div><div className="value">{s.root_cause.top1}/{s.root_cause.of}</div><div className="note">top-3: {s.root_cause.top3}/{s.root_cause.of}</div></div>
             <div className="card kpi"><div className="label">Outage prediction (15 min)</div><div className="value">F1 {s.prediction.f1.toFixed(2)}</div><div className="note">PR-AUC {s.prediction.pr_auc.toFixed(3)} · warned {s.prediction_lead.incidents_warned}/{s.test_incidents}</div></div>
             <div className="card kpi"><div className="label">Time-to-failure MAE</div><div className="value">{s.prediction.ttf_mae_min} min</div><div className="note">On windows within 15 min of an outage</div></div>
+          </div>
+        </section>
+      )}
+
+      {a && (
+        <section className="section" style={{ marginTop: 32 }}>
+          <h2>Advisor: are the answers right and grounded?</h2>
+          <p className="muted" style={{ marginTop: -6 }}>Fresh simulated set ({a.incidents} incidents, never used for training or tuning). The whole agent graph runs; 5 minutes before each outage the Advisor gets 10 questions (5 kinds, 2 phrasings each), plus {a.quiet_questions} questions at quiet times. Scored automatically against the simulator&apos;s labels and the agents&apos; data.</p>
+          <div className="grid g4" style={{ marginBottom: 16 }}>
+            <div className="card kpi"><div className="label">Root cause named correctly</div><div className="value">{pc(a.root_cause_correct)}</div><div className="note">why, root-cause and action questions</div></div>
+            <div className="card kpi"><div className="label">Citations valid</div><div className="value">{pc(a.citation_precision)}</div><div className="note">{a.citations} cited log lines: exist, anomalous service, last 10 min</div></div>
+            <div className="card kpi"><div className="label">Correct runbook action</div><div className="value">{pc(a.action_correct)}</div><div className="note">with confidence and recovery time: {pc(a.confidence_and_recovery)}</div></div>
+            <div className="card kpi"><div className="label">False alarms at quiet times</div><div className="value">{pc(a.quiet_false_alarm_rate)}</div><div className="note">{a.hallucinated_service_names} invented service names</div></div>
+          </div>
+          <div className="grid g2">
+            <div className="card"><h3>Example answer</h3>
+              {a.examples?.slice(0, 2).map((e: Any) => (
+                <div key={e.question} style={{ marginBottom: 12 }}><div className="small muted">{e.question} (true root: {e.true_root})</div><div className="small">{e.answer}</div></div>))}
+            </div>
+            <div className="card"><h3>Scope</h3>
+              <div className="note-box small">These scores are for the offline Advisor, which writes answers directly from the agents&apos; data, so they mostly confirm the agents are right and the answer is wired to them.{ac ? ` Claude mode: root cause ${pc(ac.root_cause_correct)}, citations valid ${pc(ac.citation_precision)}, actions ${pc(ac.action_correct)}.` : " The Claude mode is scored by the same script (python train/eval_advisor.py --claude) when an API key is set; it has not been run yet."}</div>
+            </div>
           </div>
         </section>
       )}

@@ -11,7 +11,8 @@ from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from logpulse import advisor  # noqa: E402
+from logpulse import advisor
+from logpulse.enrich import context_for, impact, risk_patterns  # noqa: E402
 from logpulse.pipeline import runbook_for  # noqa: E402
 from logpulse.predictor import risk_level  # noqa: E402
 
@@ -131,13 +132,33 @@ def bgl_snapshot(t):
     ex = bgl_explain()
     feats = json.loads(ex.get(r.ts, "[]")) if ex is not None else []
     services = [dict(service=c, anomaly_score=round(min(n / 50, 1), 3), is_anomaly=n >= 5, z_max=None, top_metric="fatal/error lines",
-                     symptom="errors", error_rate=None, lat_p95=None, error_rate_x=None, lat_p95_x=None, volume=int(n))
+                     symptom="errors", error_rate=None, lat_p95=None, error_rate_x=None, lat_p95_x=None, volume=int(n),
+                     context=context_for(c))
                 for c, n in comp.head(6).items()]
+    if rec:
+        rec["impact"] = impact(root, [x["service"] for x in services if x["is_anomaly"]], rec["expected_recovery_min"])
+    events = []
+    for c in comp.head(4).index:   # first error line per component in the last 30 min
+        x = bad[bad.component == c].iloc[0]
+        events.append(dict(ts=str(x.ts)[:19], service=c, kind="first error", detail=f'line {int(x.line_id)}: "{x.message[:80]}"'))
+    win = tl[(tl.ts > r.ts - pd.Timedelta(minutes=60)) & (tl.ts <= r.ts)]
+    hi = win[win.risk >= thr]
+    if len(hi):
+        events.append(dict(ts=str(hi.ts.iloc[0]), service="all", kind="risk above alarm threshold", detail=f"predicted risk {hi.risk.iloc[0]:.2f} (threshold {thr:.2f})"))
+    if "detect" in tl:
+        al = win[win.detect >= win.detect_thr]
+        if len(al):
+            events.append(dict(ts=str(al.ts.iloc[0]), service="all", kind="alert detected", detail="text model flags an alert line"))
+    if root:
+        events.append(dict(ts=str(r.ts), service=root, kind="root cause identified", detail=f"most fatal/error lines ({int(comp.iloc[0])})"))
+    events.sort(key=lambda e: e["ts"])
     anomaly = float(r.detect) if "detect" in tl else min(len(bad) / 100, 1)  # detector: alert in this window
     return dict(scenario="bgl", t=str(r.ts), anomaly_score=round(anomaly, 3), alert_detected=bool("detect" in tl and r.detect >= r.detect_thr), active_anomalies=sum(s["is_anomaly"] for s in services),
                 services=services, correlation=dict(root_cause=root, confidence=0.5 if root else 0, ranking=ranking, edges=[], services=[]),
                 prediction=dict(risk=round(p, 3), risk_level=level, time_to_failure_min=round(float(r.ttf_pred), 0) if level != "LOW" else None,
-                                horizon_min=30, top_features=feats, counterfactuals=[]),
+                                horizon_min=30, top_features=feats, counterfactuals=[],
+                                patterns=risk_patterns(feats) if level != "LOW" else []),
+                event_timeline=events,
                 evidence=evidence, recommendation=rec, root_cause=root, confidence=0.5 if root else 0,
                 alerts_in_window=int(r.alerts), instance_anomalies=[])
 
@@ -150,8 +171,10 @@ class Ask(BaseModel):
 
 @app.post("/api/advisor")
 def ask(q: Ask):
-    snap = clean(bgl_snapshot(q.t) if q.scenario == "bgl" else scenario(q.scenario).snapshot(q.t))
-    return clean(advisor.answer(q.question, snap))
+    if q.scenario == "bgl":
+        return clean(advisor.answer(q.question, clean(bgl_snapshot(q.t))))
+    ans, snap = scenario(q.scenario).ask(q.question, q.t)   # agent graph: ... -> recommend -> advise
+    return clean(dict(ans, agent_trace=snap["agent_trace"] + ["advisor"]))
 
 
 @app.get("/api/metrics")

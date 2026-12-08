@@ -1,0 +1,4 @@
+-r requirements.txt
+# training only (CPU build is enough): pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+shap>=0.45

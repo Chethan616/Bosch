@@ -1,0 +1,35 @@
+{
+  "dataset": "Synthetic multi-service cascades (OpenStack-style, labelled)",
+  "test_incidents": 6,
+  "prediction_horizon_min": 15,
+  "prediction": {
+    "precision": 0.8791,
+    "recall": 0.8791,
+    "f1": 0.8791,
+    "pr_auc": 0.9488,
+    "roc_auc": 0.9957,
+    "threshold": 0.0944,
+    "tp": 80,
+    "fp": 11,
+    "fn": 11,
+    "tn": 1569,
+    "n": 1671,
+    "positives": 91,
+    "ttf_mae_min": 2.89
+  },
+  "detection": {
+    "incidents_detected": 6,
+    "median_lead_min": 16.0,
+    "false_alarm_episodes_per_day": 5.8
+  },
+  "prediction_lead": {
+    "incidents_warned": 6,
+    "median_lead_min": 15.5
+  },
+  "root_cause": {
+    "top1": 5,
+    "top3": 6,
+    "of": 6
+  },
+  "note": "Synthetic data: injected precursor ramp -> outage with downstream cascade and decoys."
+}

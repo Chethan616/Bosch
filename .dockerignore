@@ -1,0 +1,5 @@
+data
+web
+**/__pycache__
+outputs/*.log
+.git

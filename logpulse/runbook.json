@@ -1,0 +1,28 @@
+{
+  "nova-scheduler": {
+    "errors":  {"actions": ["Check scheduler queue depth and RabbitMQ consumers", "Restart nova-scheduler", "Re-enable disabled compute hosts in the scheduler filter"], "recovery_min": 10},
+    "latency": {"actions": ["Check placement API latency", "Scale out nova-scheduler workers"], "recovery_min": 15}
+  },
+  "nova-compute": {
+    "errors":  {"actions": ["Check libvirtd on the affected hosts", "Restart nova-compute on the failing host", "Drain the host and migrate instances"], "recovery_min": 15},
+    "latency": {"actions": ["Check host disk and image cache (Unknown base file warnings)", "Clear the image cache", "Throttle new builds on this host"], "recovery_min": 20}
+  },
+  "nova-conductor": {
+    "errors":  {"actions": ["Check database connectivity and connection pool", "Restart nova-conductor", "Check RabbitMQ RPC timeouts"], "recovery_min": 10},
+    "latency": {"actions": ["Check database slow queries", "Scale conductor workers"], "recovery_min": 15}
+  },
+  "nova-api": {
+    "errors":  {"actions": ["Check upstream services (scheduler, conductor) before restarting the API", "Restart nova-api workers"], "recovery_min": 5},
+    "latency": {"actions": ["Check load balancer and API worker saturation", "Scale nova-api workers"], "recovery_min": 10}
+  },
+  "KERNEL": {
+    "errors":  {"actions": ["Inspect the node's RAS events (DTLB/storage errors)", "Drain jobs from the affected midplane", "Schedule hardware diagnostics"], "recovery_min": 60}
+  },
+  "APP": {
+    "errors":  {"actions": ["Check the failing job's I/O node and file system mounts", "Resubmit the job on healthy nodes"], "recovery_min": 30}
+  },
+  "_default": {
+    "errors":  {"actions": ["Inspect the evidence lines", "Restart the affected service", "Escalate to the owning team"], "recovery_min": 20},
+    "latency": {"actions": ["Check resource saturation on the host", "Scale out the service"], "recovery_min": 20}
+  }
+}

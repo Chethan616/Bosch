@@ -1,0 +1,11 @@
+services:
+  api:
+    build: { context: ., dockerfile: Dockerfile.api }
+    environment:
+      # optional: set to let the Advisor use Claude; without it the Advisor runs offline
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    ports: ["8000:8000"]
+  web:
+    build: { context: ./web, args: { API_URL: "http://api:8000" } }
+    depends_on: [api]
+    ports: ["3000:3000"]
